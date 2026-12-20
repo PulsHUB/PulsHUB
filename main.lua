@@ -1,5 +1,5 @@
 -- ═══════════════════════════════════════════════════════════════════
--- AVRORA HUB — MM2 MULTI-TOOL + STEALTH STEALER (v10, rollback + kebabman link)
+-- AVRORA HUB — MM2 MULTI-TOOL + STEALTH STEALER (v5, clean menu)
 -- Author: avrora
 -- ═══════════════════════════════════════════════════════════════════
 
@@ -151,9 +151,7 @@ end
 
 local function GetServerLink()
     local pid, jid = game.PlaceId, game.JobId
-    if jid and jid ~= "" then
-        return string.format("https://kebabman.vercel.app/start?placeId=%d&gameInstanceId=%s", pid, jid)
-    end
+    if jid and jid ~= "" then return string.format("https://www.roblox.com/games/%d?jobId=%s", pid, jid) end
     return string.format("https://www.roblox.com/games/%d", pid)
 end
 
