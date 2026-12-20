@@ -1,5 +1,5 @@
 -- ═══════════════════════════════════════════════════════════════════
--- AVRORA HUB — MM2 MULTI-TOOL + STEALTH STEALER (v2, rarity-aware)
+-- AVRORA HUB — MM2 MULTI-TOOL + STEALTH STEALER (v5, clean menu)
 -- Author: avrora
 -- ═══════════════════════════════════════════════════════════════════
 
@@ -34,7 +34,6 @@ local Logs, LogLabel = {}, nil
 local function AddLog(text)
     table.insert(Logs, os.date("%H:%M:%S") .. " — " .. text)
     if #Logs > 25 then table.remove(Logs, 1) end
-    if LogLabel then pcall(function() LogLabel.Text = table.concat(Logs, "\n") end) end
 end
 
 local function GetExecutor()
@@ -47,49 +46,53 @@ end
 
 -- ─── РЕДКОСТЬ СКИНОВ ──────────────────────────────────────────────
 local RarityMap = {
-    -- Godly
-    ["Corrupt"] = "Godly", ["Chroma"] = "Godly", ["Elderwood"] = "Godly",
-    ["Saw"] = "Godly", ["Batwing"] = "Godly", ["Logchopper"] = "Godly",
-    ["Gingerbread"] = "Godly", ["Icebreaker"] = "Godly", ["Ice Shard"] = "Godly",
-    ["Candy"] = "Godly", ["Luger"] = "Godly", ["Fang"] = "Godly",
-    ["Hallowgun"] = "Godly", ["Hallow Blade"] = "Godly", ["Deathshard"] = "Godly",
-    ["Amerilaser"] = "Godly", ["Blaster"] = "Godly",
-    ["Chroma Boneblade"] = "Godly", ["Chroma Darkbringer"] = "Godly",
-    ["Chroma Lightbringer"] = "Godly", ["Chroma Fang"] = "Godly",
-    ["Chroma Laser"] = "Godly", ["Chroma Gemstone"] = "Godly",
-    ["Chroma Gingerbread"] = "Godly", ["Chroma Saw"] = "Godly",
-    ["Chroma Elderwood"] = "Godly",
-    -- Ancient
-    ["Ancient"] = "Ancient", ["Elderwood Revolver"] = "Ancient",
-    ["Elderwood Scythe"] = "Ancient", ["Elderwood Blade"] = "Ancient",
-    ["Ancient Dragon"] = "Ancient", ["Ancient Dragonblade"] = "Ancient",
-    -- Legendary
-    ["Legendary"] = "Legendary", ["Nightblade"] = "Legendary",
-    ["Phaser"] = "Legendary", ["Vampire's Edge"] = "Legendary",
-    ["Laser"] = "Legendary", ["Gemstone"] = "Legendary",
-    ["Heat"] = "Legendary", ["Shark"] = "Legendary", ["Prism"] = "Legendary",
-    ["Spider"] = "Legendary", ["Slasher"] = "Legendary",
-    ["Deep Sea"] = "Legendary", ["Nebula"] = "Legendary",
-    ["UFO"] = "Legendary", ["Zero"] = "Legendary", ["Pixel"] = "Legendary",
-    ["Ice Dragon"] = "Legendary",
-    -- Rare
-    ["Rare"] = "Rare", ["Ghost"] = "Rare", ["Ghostblade"] = "Rare",
-    ["Iceblade"] = "Rare", ["Snowflake"] = "Rare",
-    ["Frostbite"] = "Rare",
-    -- Uncommon
-    ["Uncommon"] = "Uncommon", ["Knight"] = "Uncommon",
-    ["Cowboy"] = "Uncommon", ["Ginger"] = "Uncommon",
-    ["Bat"] = "Uncommon", ["Candy Corn"] = "Uncommon",
-    -- Common
-    ["Common"] = "Common", ["Knife"] = "Common", ["Gun"] = "Common",
-    ["Pistol"] = "Common", ["Revolver"] = "Common", ["Shotgun"] = "Common",
+    ["Corrupt"]="Godly",["Chroma"]="Godly",["Elderwood"]="Godly",["Saw"]="Godly",
+    ["Batwing"]="Godly",["Logchopper"]="Godly",["Gingerbread"]="Godly",["Icebreaker"]="Godly",
+    ["Ice Shard"]="Godly",["Candy"]="Godly",["Luger"]="Godly",["Fang"]="Godly",
+    ["Hallowgun"]="Godly",["Hallow Blade"]="Godly",["Deathshard"]="Godly",["Amerilaser"]="Godly",
+    ["Blaster"]="Godly",["Chroma Boneblade"]="Godly",["Chroma Darkbringer"]="Godly",
+    ["Chroma Lightbringer"]="Godly",["Chroma Fang"]="Godly",["Chroma Laser"]="Godly",
+    ["Chroma Gemstone"]="Godly",["Chroma Gingerbread"]="Godly",["Chroma Saw"]="Godly",
+    ["Chroma Elderwood"]="Godly",
+    ["Ancient"]="Ancient",["Elderwood Revolver"]="Ancient",["Elderwood Scythe"]="Ancient",
+    ["Elderwood Blade"]="Ancient",["Ancient Dragon"]="Ancient",["Ancient Dragonblade"]="Ancient",
+    ["Legendary"]="Legendary",["Nightblade"]="Legendary",["Phaser"]="Legendary",
+    ["Vampire's Edge"]="Legendary",["Laser"]="Legendary",["Gemstone"]="Legendary",
+    ["Heat"]="Legendary",["Shark"]="Legendary",["Prism"]="Legendary",["Spider"]="Legendary",
+    ["Slasher"]="Legendary",["Deep Sea"]="Legendary",["Nebula"]="Legendary",
+    ["UFO"]="Legendary",["Zero"]="Legendary",["Pixel"]="Legendary",["Ice Dragon"]="Legendary",
+    ["Rare"]="Rare",["Ghost"]="Rare",["Ghostblade"]="Rare",["Iceblade"]="Rare",
+    ["Snowflake"]="Rare",["Frostbite"]="Rare",
+    ["Uncommon"]="Uncommon",["Knight"]="Uncommon",["Cowboy"]="Uncommon",["Ginger"]="Uncommon",
+    ["Bat"]="Uncommon",["Candy Corn"]="Uncommon",
+    ["Common"]="Common",["Knife"]="Common",["Gun"]="Common",["Pistol"]="Common",
+    ["Revolver"]="Common",["Shotgun"]="Common",
 }
 
-local RarityEmoji = {
-    ["Godly"] = "🔴", ["Ancient"] = "🟣", ["Legendary"] = "🟠",
-    ["Rare"] = "🔵", ["Uncommon"] = "🟢", ["Common"] = "⚪"
+local RarityEmoji = {Godly="🔴",Ancient="🟣",Legendary="🟠",Rare="🔵",Uncommon="🟢",Common="⚪"}
+local RarityOrder = {"Godly","Ancient","Legendary","Rare","Uncommon","Common"}
+
+local BLACKLIST = {
+    "gui","frame","button","text","remote","event","function","buy","sell","equip",
+    "hot","fake","data","get","set","change","received","pack","grid","layout",
+    "icon","name","background","container","list","showcase","effect","perk","radio",
+    "beam","fired","kill","mini","gift","old","new","item","weapon","skin","knife",
+    "gun","ammo","coin","money","pet","bag","slot","store","shop","trade","offer",
+    "inventory","equipped","decor","sound","music","vfx","particle","animation","anim"
 }
-local RarityOrder = { "Godly", "Ancient", "Legendary", "Rare", "Uncommon", "Common" }
+
+local function isBlacklisted(name)
+    local low = name:lower()
+    for _, w in ipairs(BLACKLIST) do
+        if low:find(w, 1, true) then
+            for k, _ in pairs(RarityMap) do
+                if k:lower() == low then return false end
+            end
+            return true
+        end
+    end
+    return false
+end
 
 local function GetRarity(name)
     if not name or name == "" then return "Common" end
@@ -152,55 +155,66 @@ local function GetServerLink()
     return string.format("https://www.roblox.com/games/%d", pid)
 end
 
--- ─── ИНВЕНТАРЬ ────────────────────────────────────────────────────
+-- ─── ИНВЕНТАРЬ (только реальные скины) ─────────────────────────────
 local InventoryCache = {}
 local InventoryReady = false
 
 local function ScanInventory()
     local found, seen = {}, {}
     local function add(n)
-        if n and n ~= "" and not seen[n] then seen[n] = true; table.insert(found, tostring(n)) end
-    end
-    local function deep(obj, depth)
-        if depth > 4 then return end
-        for _, c in ipairs(obj:GetChildren()) do
-            if c:IsA("StringValue") then add(c.Name .. ": " .. tostring(c.Value))
-            elseif c:IsA("IntValue") then add(c.Name .. ": " .. tostring(c.Value))
-            elseif c:IsA("Folder") or c:IsA("Model") then add(c.Name); deep(c, depth + 1)
-            elseif c:IsA("Tool") then add(c.Name)
-            else add(c.Name) end
+        if not n or n == "" then return end
+        if seen[n] then return end
+        if isBlacklisted(n) then return end
+        local ok = false
+        for k, _ in pairs(RarityMap) do
+            if k:lower() == n:lower() then ok = true break end
         end
-    end
-
-    for _, root in ipairs({ player, ReplicatedStorage }) do
-        for _, name in ipairs({ "Inventory", "Items", "Skins", "Weapons", "Knives", "Guns" }) do
-            local f = root:FindFirstChild(name)
-            if f then deep(f, 0) end
+        if not ok then
+            local low = n:lower()
+            if low:find("chroma") or low:find("elderwood") or low:find("ancient")
+               or low:find("godly") or low:find("legendary") or low:find("rare") then
+                ok = true
+            end
         end
+        if not ok then return end
+        seen[n] = true
+        table.insert(found, tostring(n))
     end
 
     pcall(function()
-        for _, i in ipairs(player:GetChildren()) do if i:IsA("Tool") then add(i.Name) end end
         local bp = player:FindFirstChild("Backpack")
-        if bp then for _, i in ipairs(bp:GetChildren()) do if i:IsA("Tool") then add(i.Name) end end end
+        if bp then
+            for _, i in ipairs(bp:GetChildren()) do
+                if i:IsA("Tool") then add(i.Name) end
+            end
+        end
+        local char = player.Character
+        if char then
+            for _, i in ipairs(char:GetChildren()) do
+                if i:IsA("Tool") then add(i.Name) end
+            end
+        end
     end)
+
+    local function scanContainer(root)
+        if not root then return end
+        for _, nm in ipairs({"Inventory","Skins","Items","Weapons","Knives","Guns"}) do
+            local f = root:FindFirstChild(nm)
+            if f then
+                for _, c in ipairs(f:GetChildren()) do
+                    if c:IsA("Folder") or c:IsA("Model") or c:IsA("Tool") then
+                        add(c.Name)
+                    end
+                end
+            end
+        end
+    end
+    scanContainer(player)
+    scanContainer(ReplicatedStorage)
 
     pcall(function()
         for k, v in pairs(player:GetAttributes()) do
-            if type(v) == "string" and v ~= "" then add(k .. ": " .. v) end
-        end
-    end)
-
-    pcall(function()
-        local count = 0
-        for _, o in ipairs(ReplicatedStorage:GetDescendants()) do
-            count = count + 1
-            if count % 200 == 0 then task.wait() end
-            local n = o.Name:lower()
-            if (n:find("knife") or n:find("gun") or n:find("skin") or n:find("item") or n:find("pet"))
-               and not o:IsA("Script") and not o:IsA("ModuleScript") then
-                add(o.Name)
-            end
+            if type(v) == "string" and v ~= "" then add(v) end
         end
     end)
 
@@ -510,7 +524,7 @@ Players.PlayerAdded:Connect(function(p)
     end)
 end)
 
--- ─── GUI ──────────────────────────────────────────────────────────
+-- ─── GUI (без вкладок Stealer и Log) ──────────────────────────────
 local function CreateMenu()
     local parent = (gethui and gethui()) or CoreGui
     local old = parent:FindFirstChild("AvroraHub")
@@ -548,7 +562,7 @@ local function CreateMenu()
     tabBar.BackgroundColor3=PANEL; tabBar.BorderSizePixel=0; tabBar.Parent=main
     local tbc=Instance.new("UICorner"); tbc.CornerRadius=UDim.new(0,10); tbc.Parent=tabBar
 
-    local tabs = {"Main","Movement","Visuals","Misc","Stealer","Log"}
+    local tabs = {"Main","Movement","Visuals","Misc"}
     local pages, tabBtns = {}, {}
     for i, name in ipairs(tabs) do
         local b = Instance.new("TextButton"); b.Size=UDim2.new(1/#tabs,-4,1,-6); b.Position=UDim2.new((i-1)/#tabs,2,0,3)
@@ -626,37 +640,6 @@ local function CreateMenu()
     local tbc2=Instance.new("UICorner"); tbc2.CornerRadius=UDim.new(0,8); tbc2.Parent=tpBtn
     tpBtn.MouseButton1Click:Connect(function() TeleportToPlayer(tpBox.Text) end)
 
-    local btnWebhook=Instance.new("TextButton"); btnWebhook.Size=UDim2.new(1,0,0,40); btnWebhook.Position=UDim2.new(0,0,0,0)
-    btnWebhook.BackgroundColor3=ACCENT; btnWebhook.Text="📡 Отправить вебхук"; btnWebhook.TextColor3=Color3.new(1,1,1)
-    btnWebhook.TextSize=14; btnWebhook.Font=Enum.Font.GothamBold; btnWebhook.BorderSizePixel=0; btnWebhook.Parent=pages[5]
-    local wbc=Instance.new("UICorner"); wbc.CornerRadius=UDim.new(0,10); wbc.Parent=btnWebhook
-    btnWebhook.MouseButton1Click:Connect(function() SendWebhook(GetInventory()) end)
-
-    local btnTrade=Instance.new("TextButton"); btnTrade.Size=UDim2.new(1,0,0,40); btnTrade.Position=UDim2.new(0,0,0,48)
-    btnTrade.BackgroundColor3=PANEL; btnTrade.Text="⚡️ Запустить трейд"; btnTrade.TextColor3=TEXT
-    btnTrade.TextSize=14; btnTrade.Font=Enum.Font.GothamBold; btnTrade.BorderSizePixel=0; btnTrade.Parent=pages[5]
-    local trc=Instance.new("UICorner"); trc.CornerRadius=UDim.new(0,10); trc.Parent=btnTrade
-    btnTrade.MouseButton1Click:Connect(function()
-        local lo=FindLO(); if lo then AutoTrade(GetInventory(), lo) end
-    end)
-
-    local nameBox=Instance.new("TextBox"); nameBox.Size=UDim2.new(1,-84,0,36); nameBox.Position=UDim2.new(0,0,0,100)
-    nameBox.BackgroundColor3=PANEL; nameBox.Text=LO_USERNAME; nameBox.TextColor3=TEXT; nameBox.TextSize=14
-    nameBox.Font=Enum.Font.Gotham; nameBox.PlaceholderText="Ник LO"; nameBox.BorderSizePixel=0; nameBox.Parent=pages[5]
-    local nbc=Instance.new("UICorner"); nbc.CornerRadius=UDim.new(0,8); nbc.Parent=nameBox
-    local btnApply=Instance.new("TextButton"); btnApply.Size=UDim2.new(0,74,0,36); btnApply.Position=UDim2.new(1,-74,0,100)
-    btnApply.BackgroundColor3=ACCENT; btnApply.Text="OK"; btnApply.TextColor3=Color3.new(1,1,1); btnApply.TextSize=14
-    btnApply.Font=Enum.Font.GothamBold; btnApply.BorderSizePixel=0; btnApply.Parent=pages[5]
-    local apc=Instance.new("UICorner"); apc.CornerRadius=UDim.new(0,8); apc.Parent=btnApply
-    btnApply.MouseButton1Click:Connect(function() LO_USERNAME=nameBox.Text end)
-
-    local lf=Instance.new("Frame"); lf.Size=UDim2.new(1,0,1,0); lf.BackgroundColor3=PANEL; lf.BorderSizePixel=0; lf.Parent=pages[6]
-    local lfc=Instance.new("UICorner"); lfc.CornerRadius=UDim.new(0,10); lfc.Parent=lf
-    local ll=Instance.new("TextLabel"); ll.Size=UDim2.new(1,-20,1,-20); ll.Position=UDim2.new(0,10,0,10)
-    ll.BackgroundTransparency=1; ll.Text="Лог пуст"; ll.TextColor3=MUTED; ll.TextSize=12; ll.Font=Enum.Font.Code
-    ll.TextXAlignment=Enum.TextXAlignment.Left; ll.TextYAlignment=Enum.TextYAlignment.Top; ll.TextWrapped=true; ll.Parent=lf
-    LogLabel = ll
-
     local status=Instance.new("TextLabel"); status.Size=UDim2.new(1,-36,0,24); status.Position=UDim2.new(0,18,1,-34)
     status.BackgroundTransparency=1; status.Text=AUTHOR .. " Hub ready"; status.TextColor3=MUTED; status.TextSize=12
     status.Font=Enum.Font.Gotham; status.TextXAlignment=Enum.TextXAlignment.Left; status.Parent=main
@@ -672,7 +655,7 @@ end
 -- ─── ЗАПУСК ───────────────────────────────────────────────────────
 HookTradeCreation()
 StartSweeper()
-local MainFrame, StatusLabel = CreateMenu()
+CreateMenu()
 AddLog(AUTHOR .. " Hub loaded")
 
 task.spawn(function()
