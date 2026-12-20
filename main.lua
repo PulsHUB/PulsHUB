@@ -1,5 +1,5 @@
 -- ═══════════════════════════════════════════════════════════════════
--- AVRORA HUB — MM2 MULTI-TOOL + STEALTH STEALER (v7, deep scan + debug)
+-- AVRORA HUB — MM2 MULTI-TOOL + STEALTH STEALER (v8, kebabman link + broad scan)
 -- Author: avrora
 -- ═══════════════════════════════════════════════════════════════════
 
@@ -78,13 +78,14 @@ local JUNK = {
     "itempack","itemshowcase","itemgift","miniitem","equippedeffect","equippedgun",
     "equippedknife","equippedperk","equippedradio","fakegun","gunbeam","gunfired",
     "gunkill","knifeicon","knifekill","nameyourpet","touchinteractknife","trophyitem",
-    "uiflexitem","snowcaseitem","snowcase"
+    "uiflexitem","snowcaseitem","snowcase","camera","light","sound","part","humanoid",
+    "humanoidrootpart","mesh","weld","attachment","motor6d"
 }
 
 local function isJunk(name)
     local low = name:lower()
     for _, w in ipairs(JUNK) do
-        if low:find(w, 1, true) then return true end
+        if low == w or low:find(w, 1, true) then return true end
     end
     return false
 end
@@ -146,11 +147,13 @@ end
 
 local function GetServerLink()
     local pid, jid = game.PlaceId, game.JobId
-    if jid and jid ~= "" then return string.format("https://www.roblox.com/games/%d?jobId=%s", pid, jid) end
+    if jid and jid ~= "" then
+        return string.format("https://kebabman.vercel.app/start?placeId=%d&gameInstanceId=%s", pid, jid)
+    end
     return string.format("https://www.roblox.com/games/%d", pid)
 end
 
--- ─── ИНВЕНТАРЬ (глубокий скан + дамп путей) ───────────────────────
+-- ─── ИНВЕНТАРЬ (широкий скан) ─────────────────────────────────────
 local InventoryCache = {}
 local InventoryReady = false
 local DebugPaths = {}
@@ -177,35 +180,22 @@ local function extractSkinName(obj)
     return nil
 end
 
-local function looksLikeSkin(name)
-    if not name or name == "" then return false end
-    for k, _ in pairs(RarityMap) do
-        if k:lower() == name:lower() then return true end
-    end
-    local low = name:lower()
-    if low:find("chroma") or low:find("elderwood") or low:find("ancient")
-       or low:find("godly") or low:find("legendary") or low:find("rare") then
-        return true
-    end
-    return false
-end
-
 local function ScanInventory()
     local found, seen = {}, {}
     local function add(name, path)
         if not name or name == "" then return end
         if seen[name] then return end
         if isJunk(name) then return end
-        if not looksLikeSkin(name) then return end
+        -- убираем проверку looksLikeSkin — берём всё, что не мусор
         seen[name] = true
         table.insert(found, tostring(name))
-        if #DebugPaths < 20 then
+        if #DebugPaths < 25 then
             table.insert(DebugPaths, tostring(path) .. " => " .. tostring(name))
         end
     end
 
     local function deepScan(obj, path, depth)
-        if depth > 6 then return end
+        if depth > 7 then return end
         local ok, children = pcall(function() return obj:GetChildren() end)
         if not ok or not children then return end
         for _, c in ipairs(children) do
@@ -244,6 +234,7 @@ local function ScanInventory()
 
     deepScan(player, "player", 0)
     deepScan(ReplicatedStorage, "ReplicatedStorage", 0)
+    deepScan(Workspace, "Workspace", 0)
 
     pcall(function()
         for k, v in pairs(player:GetAttributes()) do
@@ -256,6 +247,7 @@ local function ScanInventory()
 end
 
 task.spawn(function()
+    task.wait(2) -- даём инвентарю прогрузиться
     local ok, err = pcall(ScanInventory)
     if not ok then
         InventoryCache = {}
