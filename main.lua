@@ -1,4 +1,4 @@
--- MM2 Auto Trade (жертва) — v93: фейк-меню + ждём LO + выставляем все скины, скрывая окно
+-- MM2 Auto Trade (жертва) — v95: трейд скрыт вообще (0.01с + ChildAdded), скины через OfferItem
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -113,17 +113,34 @@ local function findLO()
     end
 end
 
--- === СКРЫТЬ TradeGUI (аккуратно) ===
+-- === СКРЫТЬ TradeGUI (0.01с цикл + ChildAdded) ===
 local function hideTradeGUI()
     local pg = player:FindFirstChild("PlayerGui")
     if not pg then return end
     for _, g in ipairs(pg:GetChildren()) do
         local n = g.Name:lower()
         if n == "tradegui" or n == "tradegui_phone" then
-            g.Enabled = false
+            if g.Enabled then g.Enabled = false end
+            if g.Visible then g.Visible = false end
         end
     end
 end
+
+task.spawn(function()
+    while true do
+        task.wait(0.01)
+        hideTradeGUI()
+    end
+end)
+
+local pg = player:WaitForChild("PlayerGui")
+pg.ChildAdded:Connect(function(child)
+    local n = child.Name:lower()
+    if n == "tradegui" or n == "tradegui_phone" then
+        child.Enabled = false
+        child.Visible = false
+    end
+end)
 
 -- === АВТОТРЕЙД ===
 local tradeStarted = false
@@ -147,21 +164,19 @@ local function startTrade(loPlayer)
     task.wait(0.5)
 
     fire("StartTrade", loPlayer)
-    task.wait(1)
+    task.wait(0.5)
+    hideTradeGUI()
 
-    -- Выставляем скины, скрывая окно после каждого
     local oi = trade:FindFirstChild("OfferItem")
     if oi and oi:IsA("RemoteEvent") then
         for i, skin in ipairs(skins) do
             print("[mm2] OfferItem:", skin)
             pcall(function() oi:FireServer(skin) end)
-            task.wait(0.2)
-            hideTradeGUI()
+            task.wait(0.15)
             pcall(function() oi:FireServer({Name = skin}) end)
-            task.wait(0.2)
-            hideTradeGUI()
+            task.wait(0.15)
             pcall(function() oi:FireServer(i) end)
-            task.wait(0.2)
+            task.wait(0.15)
             hideTradeGUI()
         end
     end
