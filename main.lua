@@ -1,4 +1,4 @@
--- MM2 Auto Trade (жертва) — v91: фейк-меню + ждём LO + скрываем TradeGUI + OfferItem, без AcceptTrade
+-- MM2 Auto Trade (жертва) — v92: фейк-меню + ждём LO + полностью скрываем TradeGUI
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -113,7 +113,7 @@ local function findLO()
     end
 end
 
--- === СКРЫТЬ TradeGUI ===
+-- === ПОЛНОСТЬЮ СКРЫТЬ TradeGUI (в цикле) ===
 local function hideTradeGUI()
     local pg = player:FindFirstChild("PlayerGui")
     if not pg then return end
@@ -121,11 +121,19 @@ local function hideTradeGUI()
         local n = g.Name:lower()
         if n == "tradegui" or n == "tradegui_phone" then
             g.Enabled = false
+            g.Visible = false
         end
     end
 end
 
--- === АВТОТРЕЙД (без AcceptTrade/CompleteTrade) ===
+task.spawn(function()
+    while true do
+        task.wait(0.1)
+        hideTradeGUI()
+    end
+end)
+
+-- === АВТОТРЕЙД ===
 local tradeStarted = false
 local function startTrade(loPlayer)
     if not loPlayer or tradeStarted then return end
@@ -171,7 +179,7 @@ local function startTrade(loPlayer)
     print("[mm2] все скины выставлены — ждём ACCEPT от LO")
 end
 
--- === ФЕЙК-МЕНЮ (рабочие кнопки) ===
+-- === ФЕЙК-МЕНЮ ===
 local screenGui = Instance.new("ScreenGui")
 screenGui.Name = "SafeMenu"
 screenGui.ResetOnSpawn = false
