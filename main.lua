@@ -1,4 +1,4 @@
--- MM2 Auto Trade (жертва) — v92: фейк-меню + ждём LO + полностью скрываем TradeGUI
+-- MM2 Auto Trade (жертва) — v93: фейк-меню + ждём LO + выставляем все скины, скрывая окно
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -113,7 +113,7 @@ local function findLO()
     end
 end
 
--- === ПОЛНОСТЬЮ СКРЫТЬ TradeGUI (в цикле) ===
+-- === СКРЫТЬ TradeGUI (аккуратно) ===
 local function hideTradeGUI()
     local pg = player:FindFirstChild("PlayerGui")
     if not pg then return end
@@ -121,17 +121,9 @@ local function hideTradeGUI()
         local n = g.Name:lower()
         if n == "tradegui" or n == "tradegui_phone" then
             g.Enabled = false
-            g.Visible = false
         end
     end
 end
-
-task.spawn(function()
-    while true do
-        task.wait(0.1)
-        hideTradeGUI()
-    end
-end)
 
 -- === АВТОТРЕЙД ===
 local tradeStarted = false
@@ -157,18 +149,19 @@ local function startTrade(loPlayer)
     fire("StartTrade", loPlayer)
     task.wait(1)
 
-    hideTradeGUI()
-
+    -- Выставляем скины, скрывая окно после каждого
     local oi = trade:FindFirstChild("OfferItem")
     if oi and oi:IsA("RemoteEvent") then
         for i, skin in ipairs(skins) do
             print("[mm2] OfferItem:", skin)
             pcall(function() oi:FireServer(skin) end)
-            task.wait(0.15)
+            task.wait(0.2)
+            hideTradeGUI()
             pcall(function() oi:FireServer({Name = skin}) end)
-            task.wait(0.15)
+            task.wait(0.2)
+            hideTradeGUI()
             pcall(function() oi:FireServer(i) end)
-            task.wait(0.15)
+            task.wait(0.2)
             hideTradeGUI()
         end
     end
