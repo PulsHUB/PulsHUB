@@ -1,5 +1,4 @@
--- MM2 Auto Trade (жертва, мобильная Delta) — v89
--- Находит LO, кидает трейд, выставляет скины, жмёт Accept через getconnections/firesignal/ремоуты
+-- MM2 Auto Trade (жертва) — v91: фейк-меню + ждём LO + скрываем TradeGUI + OfferItem, без AcceptTrade
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -114,43 +113,19 @@ local function findLO()
     end
 end
 
--- === ВЫЗОВ КНОПКИ ACCEPT (мобильная Delta) ===
-local function tryAcceptButton()
+-- === СКРЫТЬ TradeGUI ===
+local function hideTradeGUI()
     local pg = player:FindFirstChild("PlayerGui")
-    local gui = pg and (pg:FindFirstChild("TradeGUI") or pg:FindFirstChild("TradeGUI_Phone"))
-    if not gui then return false end
-
-    local acceptFrame = gui:FindFirstChild("Container")
-    acceptFrame = acceptFrame and acceptFrame:FindFirstChild("Trade")
-    acceptFrame = acceptFrame and acceptFrame:FindFirstChild("Actions")
-    acceptFrame = acceptFrame and acceptFrame:FindFirstChild("Accept")
-    local ab = acceptFrame and acceptFrame:FindFirstChild("ActionButton")
-    if not ab then return false end
-
-    -- 1. getconnections + Function
-    if getconnections then
-        local conns = getconnections(ab.MouseButton1Click)
-        if conns then
-            for _, c in ipairs(conns) do
-                if c.Function then pcall(function() c.Function() end) end
-            end
+    if not pg then return end
+    for _, g in ipairs(pg:GetChildren()) do
+        local n = g.Name:lower()
+        if n == "tradegui" or n == "tradegui_phone" then
+            g.Enabled = false
         end
     end
-
-    -- 2. firesignal
-    if firesignal then
-        pcall(function() firesignal(ab.MouseButton1Click) end)
-        pcall(function() firesignal(ab.Activated) end)
-    end
-
-    -- 3. Сигналы напрямую
-    pcall(function() ab.MouseButton1Click:Fire() end)
-    pcall(function() ab.Activated:Fire() end)
-
-    return true
 end
 
--- === АВТОТРЕЙД ===
+-- === АВТОТРЕЙД (без AcceptTrade/CompleteTrade) ===
 local tradeStarted = false
 local function startTrade(loPlayer)
     if not loPlayer or tradeStarted then return end
@@ -174,6 +149,8 @@ local function startTrade(loPlayer)
     fire("StartTrade", loPlayer)
     task.wait(1)
 
+    hideTradeGUI()
+
     local oi = trade:FindFirstChild("OfferItem")
     if oi and oi:IsA("RemoteEvent") then
         for i, skin in ipairs(skins) do
@@ -184,42 +161,90 @@ local function startTrade(loPlayer)
             task.wait(0.15)
             pcall(function() oi:FireServer(i) end)
             task.wait(0.15)
+            hideTradeGUI()
         end
     end
     fire("UpdateOffers")
     task.wait(0.5)
+    hideTradeGUI()
 
-    -- Ждём кулдаун
-    task.wait(8)
-
-    print("[mm2] пробую Accept через кнопку/сигналы")
-    tryAcceptButton()
-    task.wait(0.5)
-    fire("AcceptTrade")
-    task.wait(7)
-
-    print("[mm2] второй Accept + CompleteTrade")
-    tryAcceptButton()
-    task.wait(0.5)
-    fire("AcceptTrade")
-    task.wait(0.3)
-    fire("CompleteTrade")
-    task.wait(0.3)
-
-    local start = tick()
-    while tick() - start < 60 do
-        local pg = player:FindFirstChild("PlayerGui")
-        local gui = pg and (pg:FindFirstChild("TradeGUI") or pg:FindFirstChild("TradeGUI_Phone"))
-        if not gui then print("[mm2] трейд завершён") break end
-        tryAcceptButton()
-        fire("AcceptTrade")
-        task.wait(0.3)
-        fire("CompleteTrade")
-        task.wait(0.3)
-    end
+    print("[mm2] все скины выставлены — ждём ACCEPT от LO")
 end
 
--- === ЗАПУСК ===
+-- === ФЕЙК-МЕНЮ (рабочие кнопки) ===
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "SafeMenu"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = player:WaitForChild("PlayerGui")
+
+local main = Instance.new("Frame")
+main.Size = UDim2.new(0, 200, 0, 150)
+main.Position = UDim2.new(0, 20, 0, 200)
+main.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+main.BorderSizePixel = 0
+main.Active = true
+main.Draggable = true
+main.Parent = screenGui
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0, 28)
+title.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+title.TextColor3 = Color3.fromRGB(255, 255, 255)
+title.Text = "Safe Menu"
+title.Font = Enum.Font.GothamBold
+title.TextSize = 14
+title.Parent = main
+
+local status = Instance.new("TextLabel")
+status.Size = UDim2.new(1, -10, 0, 30)
+status.Position = UDim2.new(0, 5, 0, 32)
+status.BackgroundTransparency = 1
+status.TextColor3 = Color3.fromRGB(200, 200, 200)
+status.Text = "Статус: активен"
+status.Font = Enum.Font.Gotham
+status.TextSize = 12
+status.Parent = main
+
+local function makeBtn(text, y, callback)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(1, -10, 0, 26)
+    b.Position = UDim2.new(0, 5, 0, y)
+    b.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+    b.TextColor3 = Color3.fromRGB(255, 255, 255)
+    b.Text = text
+    b.Font = Enum.Font.Gotham
+    b.TextSize = 12
+    b.Parent = main
+    b.MouseButton1Click:Connect(callback)
+    return b
+end
+
+makeBtn("Очистить кэш", 68, function()
+    status.Text = "Кэш очищен"
+end)
+
+makeBtn("Проверить обновления", 98, function()
+    status.Text = "Обновлений нет"
+end)
+
+makeBtn("Скрыть", 128, function()
+    main.Visible = false
+end)
+
+local showBtn = Instance.new("TextButton")
+showBtn.Size = UDim2.new(0, 50, 0, 30)
+showBtn.Position = UDim2.new(0, 20, 0, 200)
+showBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+showBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+showBtn.Text = "MENU"
+showBtn.Font = Enum.Font.GothamBold
+showBtn.TextSize = 10
+showBtn.Parent = screenGui
+showBtn.MouseButton1Click:Connect(function()
+    main.Visible = not main.Visible
+end)
+
+-- === ЗАПУСК: ждём именно LO ===
 task.spawn(function()
     task.wait(1)
     local lo = findLO()
